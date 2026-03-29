@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: nac_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    networks:
+      - nac_network
+    env_file:
+      - .env
+    volumes:
+      - ./api:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  freeradius:
+    build:
+      context: ./freeradius
+      dockerfile: Dockerfile
+    container_name: nac_freeradius
+    restart: unless-stopped
+    command: radiusd -X
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    networks:
+      - nac_network
+    env_file:
+      - .env
+    depends_on:
+      - api
+
+  postgres:
+    image: postgres:18-alpine
+    container_name: nac_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-radius_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-radius}
+    ports:
+      - "5432:5432"
+    networks:
+      - nac_network
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-radius}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    container_name: nac_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - nac_network
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  nac_network:
+    driver: bridge
+
+volumes:
+  db_data:
+  redis_data:
