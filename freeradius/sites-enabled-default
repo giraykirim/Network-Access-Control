@@ -1,0 +1,48 @@
+server default {
+    listen {
+        type = auth
+        ipaddr = *
+        port = 0
+        limit {
+            max_connections = 16
+            lifetime = 0
+            idle_timeout = 30
+        }
+    }
+
+    listen {
+        type = acct
+        ipaddr = *
+        port = 0
+        limit {
+            max_connections = 16
+            lifetime = 0
+            idle_timeout = 30
+        }
+    }
+
+    authorize {
+        preprocess
+        
+        if (!&User-Name && &Calling-Station-Id) {
+            update request {
+                &User-Name := "%{Calling-Station-Id}"
+            }
+        }
+
+        rest
+    }
+
+    authenticate {
+        Auth-Type REST {
+            rest
+            if (updated || ok) {
+                accept
+            }
+        }
+    }
+
+    accounting {
+        rest
+    }
+}
